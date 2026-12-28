@@ -1,5 +1,5 @@
 {
-  "version": "2.0.2",
+  "version": "2.0.3",
   "archivos": ["restaurante.py", "comandera.py", "icono.png", "icono.ico"],
-  "novedades": "Ventanas arregladas para Windows: las de mesa, mostrador/delivery y agenda ahora tienen botón de maximizar, se adaptan al tamaño de la pantalla y el botón de COBRAR queda siempre visible (si falta espacio se achica la lista, no los botones)."
+  "novedades": "Pizzetas combinadas (mitad y mitad): al agregar una pizzeta podés tildar 'Combinada' y elegir 2 gustos; sale como 'mitad X / mitad Y' para la cocina y se cobra igual que una pizzeta común. Disponible también en la comandera del celular."
 }

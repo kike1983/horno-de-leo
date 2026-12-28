@@ -228,7 +228,22 @@ assert fila == ("Pizzeta c/Muzza (Roquefort, Panceta)", 630), fila
 code, _ = POST("/api/pedido", {"mesa": 6, "mozo": "Caro", "items": [
     {"id": pid_pizzeta, "cantidad": 1, "gustos": ["Ananá"]}]})
 assert code == 400
-print("OK pizzería: gustos desde la comandera, extra cobrado y validado")
+# pizzeta combinada (mitad y mitad): nombre "mitad X / mitad Y", precio normal
+code, resp = POST("/api/pedido", {"mesa": 7, "mozo": "Caro", "items": [
+    {"id": pid_pizzeta, "cantidad": 1,
+     "gustos": ["Roquefort", "Panceta"], "combinada": True}]})
+assert code == 200, (code, resp)
+con = r.db()
+fila = con.execute("SELECT nombre, precio FROM pedidos "
+                   "WHERE mesa=7").fetchone()
+con.close()
+assert fila == ("Pizzeta c/Muzza (mitad Roquefort / mitad Panceta)", 630), fila
+# combinada mal formada (no son exactamente 2 gustos) se rechaza
+code, _ = POST("/api/pedido", {"mesa": 7, "mozo": "Caro", "items": [
+    {"id": pid_pizzeta, "cantidad": 1,
+     "gustos": ["Roquefort"], "combinada": True}]})
+assert code == 400
+print("OK pizzería: gustos y combinada desde la comandera, cobro y validación")
 
 # --- v2.0: la carta para clientes también se sirve en el WiFi local
 with urllib.request.urlopen(BASE + "/carta", timeout=5) as resp:

@@ -446,12 +446,16 @@ nom, pre = r.aplicar_gustos("Tere c/Muzza", 550, [])
 assert (nom, pre) == ("Tere c/Muzza", 550)
 nom, pre = r.aplicar_gustos("Pizzeta c/Muzza", 450, ["Inventado"])
 assert (nom, pre) == ("Pizzeta c/Muzza", 450)               # gusto inválido
-print("OK gustos: incluidos, extras cobrados y validación")
+# combinada mitad y mitad: nombre con "mitad X / mitad Y", precio normal
+nom, pre = r.aplicar_gustos("Pizzeta c/Muzza", 450,
+                            ["Panceta", "Cheddar"], combinada=True)
+assert (nom, pre) == ("Pizzeta c/Muzza (mitad Panceta / mitad Cheddar)", 630)
+print("OK gustos: incluidos, extras cobrados, combinada y validación")
 
 # en una venta de mostrador, la pizzeta abre el diálogo de gustos
 # (simulado: el operador marca Panceta y Cheddar)
 elegir_original = r.elegir_gustos
-r.elegir_gustos = lambda parent, nombre: ["Panceta", "Cheddar"]
+r.elegir_gustos = lambda parent, nombre: (["Panceta", "Cheddar"], False)
 vg = r.VentaDirectaWindow(app, "mostrador")
 for iid in vg.tree_prod.get_children():
     if "Pizzeta c/Muzza" in vg.tree_prod.item(iid, "text"):
@@ -461,10 +465,23 @@ vg.var_cant.set(1)
 vg._agregar()
 assert vg.items[0][1] == "Pizzeta c/Muzza (Panceta, Cheddar)", vg.items
 assert vg.items[0][2] == 630, vg.items   # 450 + 2 gustos de 90
+# combinada mitad y mitad desde la venta: nombre con "mitad X / mitad Y"
+# (_agregar recarga el árbol y pierde la selección: hay que volver a elegir)
+r.elegir_gustos = lambda parent, nombre: (["Panceta", "Cheddar"], True)
+for iid in vg.tree_prod.get_children():
+    if "Pizzeta c/Muzza" in vg.tree_prod.item(iid, "text"):
+        vg.tree_prod.selection_set(iid)
+        break
+vg.var_cant.set(1)
+vg._agregar()
+assert vg.items[-1][1] == "Pizzeta c/Muzza (mitad Panceta / mitad Cheddar)", \
+    vg.items
+assert vg.items[-1][2] == 630, vg.items   # mismo precio que la común
 # cancelar el diálogo no agrega nada
 r.elegir_gustos = lambda parent, nombre: None
+antes = len(vg.items)
 vg._agregar()
-assert len(vg.items) == 1
+assert len(vg.items) == antes
 r.elegir_gustos = elegir_original
 vg.destroy()
 print("OK gustos en venta de mostrador: nombre anotado y gustos cobrados")

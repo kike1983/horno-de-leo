@@ -151,10 +151,12 @@ def _recibir_pedido(datos):
             cant = int(it["cantidad"])
             comensal = int(it.get("comensal", 0))
             gustos = it.get("gustos") or []
+            combinada = bool(it.get("combinada"))
             assert 1 <= cant <= 99 and 0 <= comensal <= 30
             assert isinstance(gustos, list) and len(gustos) <= 10
             assert all(g in _d["gustos_pizza"] for g in gustos)
-            pedido.append((pid, cant, comensal, gustos))
+            assert not combinada or len(gustos) == 2
+            pedido.append((pid, cant, comensal, gustos, combinada))
     except (KeyError, ValueError, TypeError, AssertionError):
         return 400, {"error": "Pedido mal formado."}
 
@@ -172,7 +174,7 @@ def _recibir_pedido(datos):
             return 400, {"error": "Falta el nombre del mozo/a."}
 
         faltas, filas = [], []
-        for pid, cant, comensal, gustos in pedido:
+        for pid, cant, comensal, gustos, combinada in pedido:
             prod = con.execute(
                 "SELECT nombre, precio, categoria, usar_stock, stock, "
                 "promo_precio, promo_desde, promo_hasta FROM productos "
@@ -184,10 +186,10 @@ def _recibir_pedido(datos):
             nombre, precio, cat, usar_stock, stock, pp, pdesde, phasta = prod
             precio = _d["precio_vigente"](precio, pp, pdesde, phasta)
             if gustos and _d["lleva_gustos"](nombre, cat):
-                # los gustos que exceden lo incluido se cobran como extra
-                de_mas = max(0, len(gustos) - _d["gustos_incluidos"](nombre))
-                precio += de_mas * _d["precio_gusto_extra"]()
-                nombre += " (" + ", ".join(gustos) + ")"
+                # los gustos que exceden lo incluido se cobran como extra;
+                # combinada=True arma el nombre "mitad X / mitad Y"
+                nombre, precio = _d["aplicar_gustos"](
+                    nombre, precio, gustos, combinada)
             if usar_stock and (stock or 0) < cant:
                 faltas.append(f"{nombre} (quedan {int(stock or 0)})")
             filas.append((pid, nombre, precio, cant, comensal, usar_stock))
@@ -207,7 +209,7 @@ def _recibir_pedido(datos):
         actual = con.execute(
             "SELECT comensales FROM mesas WHERE numero=?", (mesa,)).fetchone()
         comensales_final = max(actual[0] or 0, comensales,
-                               max(c for _, _, c, _ in pedido))
+                               max(c for _, _, c, _, _ in pedido))
         if mozo_actual:
             # la mesa ya tiene mozo: otro puede agregar ítems, pero la
             # mesa sigue siendo de quien la abrió
@@ -577,6 +579,10 @@ PAGINA = """<!doctype html>
   <div class="modal">
     <h3 id="gTitulo"></h3>
     <div id="gNota"></div>
+    <label id="gComb" class="gusto" style="font-weight:600">
+      <input type="checkbox" id="gCombCk">
+      <span>Combinada — mitad y mitad (elegí 2 gustos)</span>
+    </label>
     <div id="gLista"></div>
     <div id="gBotones">
       <button id="gCancelar">Cancelar</button>
@@ -812,22 +818,25 @@ function renderProductos() {
 
 function agregar(p) {
   if (p.gustos) { abrirGustos(p); return; }  // pizzetas: elegir gustos
-  alCarrito(p, []);
+  alCarrito(p, [], false);
 }
 
-function alCarrito(p, gustos) {
-  const clave = gustos.join(",");
+function alCarrito(p, gustos, combinada) {
+  const clave = (combinada ? "½:" : "") + gustos.join(",");
   const existente = carrito.find(
     i => i.id === p.id && i.comensal === paraQuien &&
-         (i.gustos || []).join(",") === clave);
+         ((i.combinada ? "½:" : "") + (i.gustos || []).join(",")) === clave);
   if (existente) existente.cantidad = Math.min(existente.cantidad + 1, 99);
   else {
     const extras = Math.max(0, gustos.length - (p.incluidos || 0));
+    const etiqueta = (combinada && gustos.length === 2)
+      ? "mitad " + gustos[0] + " / mitad " + gustos[1]
+      : gustos.join(", ");
     carrito.push({
       id: p.id,
-      nombre: p.nombre + (gustos.length ? " (" + gustos.join(", ") + ")" : ""),
+      nombre: p.nombre + (gustos.length ? " (" + etiqueta + ")" : ""),
       precio: p.precio + extras * (estado.gusto_extra || 0),
-      cantidad: 1, comensal: paraQuien, gustos: gustos});
+      cantidad: 1, comensal: paraQuien, gustos: gustos, combinada: combinada});
   }
   renderProductos();
   renderBarra();
@@ -839,6 +848,7 @@ let gustoProd = null;
 
 function abrirGustos(p) {
   gustoProd = p;
+  $("gCombCk").checked = false;
   $("gTitulo").textContent = p.nombre;
   $("gNota").textContent = p.incluidos
     ? "Incluye " + p.incluidos + " gusto; cada gusto de más suma "
@@ -862,8 +872,13 @@ $("gCancelar").onclick = () => { $("velo").style.display = "none"; };
 $("gAgregar").onclick = () => {
   const gustos = [...$("gLista").querySelectorAll("input:checked")]
     .map(c => c.value);
+  const combinada = $("gCombCk").checked;
+  if (combinada && gustos.length !== 2) {
+    alert("Una pizzeta combinada (mitad y mitad) lleva exactamente 2 gustos.");
+    return;
+  }
   $("velo").style.display = "none";
-  if (gustoProd) alCarrito(gustoProd, gustos);
+  if (gustoProd) alCarrito(gustoProd, gustos, combinada);
 };
 
 function renderBarra() {
@@ -926,7 +941,8 @@ async function enviar() {
       comensales: parseInt($("inCom").value) || 1,
       items: carrito.map(i => ({id: i.id, cantidad: i.cantidad,
                                 comensal: i.comensal,
-                                gustos: i.gustos || []}))
+                                gustos: i.gustos || [],
+                                combinada: i.combinada || false}))
     });
     carrito = [];
     toast("Pedido enviado ✔");

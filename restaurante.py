@@ -37,7 +37,7 @@ import comandera  # servidor web para que los mozos pidan desde el celular
 
 # ---------------------------------------------------------------- rutas / constantes
 
-VERSION = "2.0.2"
+VERSION = "2.0.3"
 
 APP_DIR = os.path.join(os.path.expanduser("~"), ".restaurante_armenio")
 DB_PATH = os.path.join(APP_DIR, "restaurante.db")
@@ -346,15 +346,21 @@ def precio_gusto_extra():
         return 90.0
 
 
-def aplicar_gustos(nombre, precio, gustos):
-    """Devuelve (nombre_final, precio_final) con los gustos marcados."""
+def aplicar_gustos(nombre, precio, gustos, combinada=False):
+    """Devuelve (nombre_final, precio_final) con los gustos marcados.
+    combinada=True arma una pizzeta mitad y mitad (dos gustos, uno por
+    mitad); el precio se calcula igual que una pizzeta común."""
     gustos = [g for g in gustos if g in GUSTOS_PIZZA]
     if not gustos:
         return nombre, precio
     extras = max(0, len(gustos) - gustos_incluidos(nombre))
     if extras:
         precio = precio + extras * precio_gusto_extra()
-    return f"{nombre} ({', '.join(gustos)})", precio
+    if combinada and len(gustos) == 2:
+        etiqueta = f"mitad {gustos[0]} / mitad {gustos[1]}"
+    else:
+        etiqueta = ", ".join(gustos)
+    return f"{nombre} ({etiqueta})", precio
 
 
 # ---------------------------------------------------------------- código QR
@@ -1140,6 +1146,7 @@ def deps_comandera():
             "gustos_pizza": GUSTOS_PIZZA, "lleva_gustos": lleva_gustos,
             "gustos_incluidos": gustos_incluidos,
             "precio_gusto_extra": precio_gusto_extra,
+            "aplicar_gustos": aplicar_gustos,
             "carta_html": generar_carta_html}
 
 
@@ -1653,10 +1660,11 @@ class MesaWindow(tk.Toplevel):
                 f"(quedan {int(stock or 0)}).", parent=self)
             return
         if lleva_gustos(nombre, categoria):
-            gustos = elegir_gustos(self, nombre)
-            if gustos is None:
+            sel = elegir_gustos(self, nombre)
+            if sel is None:
                 return  # canceló
-            nombre, precio = aplicar_gustos(nombre, precio, gustos)
+            gustos, combinada = sel
+            nombre, precio = aplicar_gustos(nombre, precio, gustos, combinada)
         comensal = self.cb_comensal.current()  # 0 = cuenta general
         con = db()
         con.execute(
@@ -1947,7 +1955,8 @@ class MesaWindow(tk.Toplevel):
 
 def elegir_gustos(parent, nombre):
     """Diálogo para marcar los gustos de una pizzeta desde la PC.
-    Devuelve la lista elegida (puede ser vacía) o None si se canceló."""
+    Devuelve (gustos, combinada) -gustos puede ser vacía; combinada=True
+    es una pizzeta mitad y mitad- o None si se canceló."""
     dlg = tk.Toplevel(parent)
     dlg.title("Gustos de la pizzeta")
     dlg.configure(bg=COL_BG)
@@ -1961,6 +1970,9 @@ def elegir_gustos(parent, nombre):
     else:
         aviso = f"Cada gusto suma {fmt(pge)}."
     ttk.Label(dlg, text=aviso, foreground=COL_MUTED).pack(padx=25)
+    var_comb = tk.BooleanVar(value=False)
+    ttk.Checkbutton(dlg, text="Combinada — mitad y mitad (elegí 2 gustos)",
+                    variable=var_comb).pack(padx=25, pady=(8, 0), anchor="w")
     variables = {g: tk.BooleanVar(value=False) for g in GUSTOS_PIZZA}
     caja = ttk.Frame(dlg)
     caja.pack(padx=30, pady=10)
@@ -1969,6 +1981,14 @@ def elegir_gustos(parent, nombre):
             .grid(row=i // 2, column=i % 2, sticky="w", padx=10, pady=4)
     resultado = {"ok": False}
     def aceptar():
+        if var_comb.get():
+            elegidos = [g for g in GUSTOS_PIZZA if variables[g].get()]
+            if len(elegidos) != 2:
+                messagebox.showwarning(
+                    "Pizzeta combinada",
+                    "Una pizzeta combinada (mitad y mitad) lleva "
+                    "exactamente 2 gustos.", parent=dlg)
+                return
         resultado["ok"] = True
         dlg.destroy()
     botones = ttk.Frame(dlg)
@@ -1988,7 +2008,7 @@ def elegir_gustos(parent, nombre):
     dlg.wait_window()
     if not resultado["ok"]:
         return None
-    return [g for g in GUSTOS_PIZZA if variables[g].get()]
+    return [g for g in GUSTOS_PIZZA if variables[g].get()], var_comb.get()
 
 
 # ---------------------------------------------------------------- tamaño ventanas
@@ -2460,10 +2480,11 @@ class VentaDirectaWindow(tk.Toplevel):
                 f"(quedan {max(disponible, 0)}).", parent=self)
             return
         if lleva_gustos(nombre, categoria):
-            gustos = elegir_gustos(self, nombre)
-            if gustos is None:
+            sel = elegir_gustos(self, nombre)
+            if sel is None:
                 return  # canceló
-            nombre, precio = aplicar_gustos(nombre, precio, gustos)
+            gustos, combinada = sel
+            nombre, precio = aplicar_gustos(nombre, precio, gustos, combinada)
         for it in self.items:
             if it[0] == pid and it[1] == nombre and it[2] == precio:
                 it[3] += cant
