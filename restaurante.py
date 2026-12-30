@@ -37,7 +37,7 @@ import comandera  # servidor web para que los mozos pidan desde el celular
 
 # ---------------------------------------------------------------- rutas / constantes
 
-VERSION = "2.0.3"
+VERSION = "2.1.0"
 
 APP_DIR = os.path.join(os.path.expanduser("~"), ".restaurante_armenio")
 DB_PATH = os.path.join(APP_DIR, "restaurante.db")
@@ -292,6 +292,8 @@ def init_db():
             ("imp_corte", "1"),
             ("imp_grande", "1"),
             ("precio_gusto", "90"),
+            ("gustos_pizza",
+             json.dumps(GUSTOS_PIZZA_DEFECTO, ensure_ascii=False)),
             ("mozos_activo", "1"),
             ("mozos_puerto", str(comandera.PUERTO_DEFECTO)),
             ("mozos_comanda", "1"),
@@ -323,8 +325,45 @@ def cfg_set(clave, valor):
 # cada gusto que exceda lo incluido se cobra como "Gusto Extra (pizzeta)".
 # Los gustos elegidos quedan en el nombre del ítem (los ve la cocina).
 
-GUSTOS_PIZZA = ["Aceitunas", "Tomate", "Panceta", "Roquefort",
-                "Albahaca", "Cheddar", "Rúcula"]
+# Lista de gustos por defecto. La que usa el programa es configurable
+# desde la pestaña Productos (se guarda en config como JSON), así que
+# el local puede agregar, quitar o renombrar gustos cuando quiera.
+GUSTOS_PIZZA_DEFECTO = ["Rúcula", "Albahaca", "Tomate", "Cebolla",
+                        "Peperoni", "Jamón", "Panceta", "Roquefort",
+                        "Aceitunas"]
+
+
+def _limpiar_gustos(lista):
+    """Saca vacíos y repetidos (sin importar mayúsculas), conserva el orden."""
+    vistos, limpia = set(), []
+    for g in lista:
+        g = str(g).strip()
+        if g and g.lower() not in vistos:
+            vistos.add(g.lower())
+            limpia.append(g)
+    return limpia
+
+
+def gustos_pizza():
+    """Gustos de pizzería vigentes (configurables en Productos)."""
+    crudo = cfg_get("gustos_pizza", "")
+    if crudo:
+        try:
+            lista = json.loads(crudo)
+            if isinstance(lista, list):
+                limpia = _limpiar_gustos(lista)
+                if limpia:
+                    return limpia
+        except (ValueError, TypeError):
+            pass
+    return list(GUSTOS_PIZZA_DEFECTO)
+
+
+def set_gustos_pizza(lista):
+    """Guarda la lista de gustos de pizzería. Devuelve la lista final."""
+    limpia = _limpiar_gustos(lista)
+    cfg_set("gustos_pizza", json.dumps(limpia, ensure_ascii=False))
+    return limpia
 
 
 def lleva_gustos(nombre, categoria):
@@ -350,7 +389,8 @@ def aplicar_gustos(nombre, precio, gustos, combinada=False):
     """Devuelve (nombre_final, precio_final) con los gustos marcados.
     combinada=True arma una pizzeta mitad y mitad (dos gustos, uno por
     mitad); el precio se calcula igual que una pizzeta común."""
-    gustos = [g for g in gustos if g in GUSTOS_PIZZA]
+    validos = gustos_pizza()
+    gustos = [g for g in gustos if g in validos]
     if not gustos:
         return nombre, precio
     extras = max(0, len(gustos) - gustos_incluidos(nombre))
@@ -617,7 +657,7 @@ def generar_carta_html():
             cuerpo = "".join(_item_carta(*it) for it in items)
         if cat == "Pizzería":
             chips = "".join(f'<span class="chip">{g}</span>'
-                            for g in GUSTOS_PIZZA)
+                            for g in gustos_pizza())
             cuerpo += ('<div class="gustos"><p class="gtit">Elegí los '
                        f'gustos</p>{chips}<p class="al-pie">Cada gusto suma '
                        f'{_plata_carta(precio_gusto_extra())} · se marcan al '
@@ -1143,7 +1183,7 @@ def deps_comandera():
     return {"db": db, "cfg_get": cfg_get, "centrar": centrar,
             "imprimir_texto": imprimir_texto, "categorias": CATEGORIAS,
             "ancho": ANCHO_TICKET, "precio_vigente": precio_vigente,
-            "gustos_pizza": GUSTOS_PIZZA, "lleva_gustos": lleva_gustos,
+            "gustos_pizza": gustos_pizza, "lleva_gustos": lleva_gustos,
             "gustos_incluidos": gustos_incluidos,
             "precio_gusto_extra": precio_gusto_extra,
             "aplicar_gustos": aplicar_gustos,
@@ -1973,16 +2013,17 @@ def elegir_gustos(parent, nombre):
     var_comb = tk.BooleanVar(value=False)
     ttk.Checkbutton(dlg, text="Combinada — mitad y mitad (elegí 2 gustos)",
                     variable=var_comb).pack(padx=25, pady=(8, 0), anchor="w")
-    variables = {g: tk.BooleanVar(value=False) for g in GUSTOS_PIZZA}
+    lista_gustos = gustos_pizza()
+    variables = {g: tk.BooleanVar(value=False) for g in lista_gustos}
     caja = ttk.Frame(dlg)
     caja.pack(padx=30, pady=10)
-    for i, g in enumerate(GUSTOS_PIZZA):
+    for i, g in enumerate(lista_gustos):
         ttk.Checkbutton(caja, text=g, variable=variables[g])\
             .grid(row=i // 2, column=i % 2, sticky="w", padx=10, pady=4)
     resultado = {"ok": False}
     def aceptar():
         if var_comb.get():
-            elegidos = [g for g in GUSTOS_PIZZA if variables[g].get()]
+            elegidos = [g for g in lista_gustos if variables[g].get()]
             if len(elegidos) != 2:
                 messagebox.showwarning(
                     "Pizzeta combinada",
@@ -2008,7 +2049,7 @@ def elegir_gustos(parent, nombre):
     dlg.wait_window()
     if not resultado["ok"]:
         return None
-    return [g for g in GUSTOS_PIZZA if variables[g].get()], var_comb.get()
+    return [g for g in lista_gustos if variables[g].get()], var_comb.get()
 
 
 # ---------------------------------------------------------------- tamaño ventanas
@@ -3207,7 +3248,101 @@ class App(tk.Tk):
         ttk.Button(fila_gusto, text="💾  Guardar",
                    command=self._guardar_precio_gusto).pack(side="left",
                                                             padx=6)
+
+        # --- administrar la lista de gustos (agregar / quitar)
+        caja_gustos = ttk.Labelframe(
+            f, text=" Pizzería — gustos para elegir ", padding=10)
+        caja_gustos.grid(row=4, column=0, columnspan=2, sticky="ew",
+                         pady=(10, 0))
+        caja_gustos.columnconfigure(0, weight=1)
+        ttk.Label(caja_gustos, foreground=COL_MUTED, wraplength=520,
+                  justify="left",
+                  text="Son los gustos que aparecen al pedir una pizzeta "
+                       "(en la PC y en la comandera del celular) y en la "
+                       "carta. Agregá o quitá los que quieras.")\
+            .grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+
+        self.lista_gustos = tk.Listbox(caja_gustos, height=6,
+                                       exportselection=False)
+        self.lista_gustos.grid(row=1, column=0, sticky="ew", padx=(0, 8))
+        col_btn = ttk.Frame(caja_gustos)
+        col_btn.grid(row=1, column=1, sticky="n")
+        ttk.Button(col_btn, text="⬆", width=3,
+                   command=lambda: self._mover_gusto(-1))\
+            .pack(fill="x", pady=1)
+        ttk.Button(col_btn, text="⬇", width=3,
+                   command=lambda: self._mover_gusto(1))\
+            .pack(fill="x", pady=1)
+        ttk.Button(col_btn, text="🗑  Quitar",
+                   command=self._quitar_gusto).pack(fill="x", pady=(6, 1))
+
+        fila_add = ttk.Frame(caja_gustos)
+        fila_add.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.var_nuevo_gusto = tk.StringVar()
+        ent_gusto = ttk.Entry(fila_add, textvariable=self.var_nuevo_gusto)
+        ent_gusto.pack(side="left", fill="x", expand=True)
+        ent_gusto.bind("<Return>", lambda _e: self._agregar_gusto())
+        ttk.Button(fila_add, text="➕  Agregar gusto", style="Accent.TButton",
+                   command=self._agregar_gusto).pack(side="left", padx=(6, 0))
+
+        self._cargar_gustos_lista()
         self._cargar_productos()
+
+    def _cargar_gustos_lista(self):
+        self.lista_gustos.delete(0, "end")
+        for g in gustos_pizza():
+            self.lista_gustos.insert("end", g)
+
+    def _guardar_lista_gustos(self, lista, aviso=None):
+        final = set_gustos_pizza(lista)
+        self._cargar_gustos_lista()
+        self.publicar_carta_fondo()
+        if aviso:
+            messagebox.showinfo("Gustos de pizzería", aviso, parent=self)
+        return final
+
+    def _agregar_gusto(self):
+        nuevo = self.var_nuevo_gusto.get().strip()
+        if not nuevo:
+            return
+        actuales = gustos_pizza()
+        if any(nuevo.lower() == g.lower() for g in actuales):
+            messagebox.showinfo("Gustos de pizzería",
+                                f"«{nuevo}» ya está en la lista.", parent=self)
+            return
+        self._guardar_lista_gustos(actuales + [nuevo])
+        self.var_nuevo_gusto.set("")
+
+    def _quitar_gusto(self):
+        sel = self.lista_gustos.curselection()
+        if not sel:
+            messagebox.showinfo("Gustos de pizzería",
+                                "Elegí en la lista el gusto que querés quitar.",
+                                parent=self)
+            return
+        actuales = gustos_pizza()
+        if len(actuales) <= 1:
+            messagebox.showwarning("Gustos de pizzería",
+                                   "Tiene que quedar al menos un gusto.",
+                                   parent=self)
+            return
+        gusto = self.lista_gustos.get(sel[0])
+        if messagebox.askyesno("Quitar gusto",
+                               f"¿Quitar «{gusto}» de la lista de gustos?",
+                               parent=self):
+            self._guardar_lista_gustos([g for g in actuales if g != gusto])
+
+    def _mover_gusto(self, delta):
+        sel = self.lista_gustos.curselection()
+        if not sel:
+            return
+        i = sel[0]
+        actuales = gustos_pizza()
+        j = i + delta
+        if 0 <= j < len(actuales):
+            actuales[i], actuales[j] = actuales[j], actuales[i]
+            self._guardar_lista_gustos(actuales)
+            self.lista_gustos.selection_set(j)
 
     def _guardar_precio_gusto(self):
         try:

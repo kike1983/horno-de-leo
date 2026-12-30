@@ -1,5 +1,5 @@
 {
-  "version": "2.0.3",
+  "version": "2.1.0",
   "archivos": ["restaurante.py", "comandera.py", "icono.png", "icono.ico"],
-  "novedades": "Pizzetas combinadas (mitad y mitad): al agregar una pizzeta podés tildar 'Combinada' y elegir 2 gustos; sale como 'mitad X / mitad Y' para la cocina y se cobra igual que una pizzeta común. Disponible también en la comandera del celular."
+  "novedades": "Gustos de pizzería editables: los gustos ahora son Rúcula, Albahaca, Tomate, Cebolla, Peperoni, Jamón, Panceta, Roquefort y Aceitunas. Además, desde la pestaña Productos podés agregar, quitar y reordenar los gustos cuando quieras (los cambios aparecen al toque en la PC, en la comandera del celular y en la carta). El precio de cada gusto se sigue cambiando en el mismo lugar."
 }

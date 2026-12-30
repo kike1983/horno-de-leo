@@ -440,22 +440,22 @@ assert (nom, pre) == ("Pizzeta 1 Gusto (Roquefort)", 500)   # 1 incluido
 nom, pre = r.aplicar_gustos("Pizzeta 1 Gusto", 500,
                             ["Roquefort", "Panceta", "Rúcula"])
 assert (nom, pre) == ("Pizzeta 1 Gusto (Roquefort, Panceta, Rúcula)", 680)
-nom, pre = r.aplicar_gustos("Pizzeta c/Muzza", 450, ["Cheddar"])
-assert (nom, pre) == ("Pizzeta c/Muzza (Cheddar)", 540)     # sin incluidos
+nom, pre = r.aplicar_gustos("Pizzeta c/Muzza", 450, ["Jamón"])
+assert (nom, pre) == ("Pizzeta c/Muzza (Jamón)", 540)     # sin incluidos
 nom, pre = r.aplicar_gustos("Tere c/Muzza", 550, [])
 assert (nom, pre) == ("Tere c/Muzza", 550)
 nom, pre = r.aplicar_gustos("Pizzeta c/Muzza", 450, ["Inventado"])
 assert (nom, pre) == ("Pizzeta c/Muzza", 450)               # gusto inválido
 # combinada mitad y mitad: nombre con "mitad X / mitad Y", precio normal
 nom, pre = r.aplicar_gustos("Pizzeta c/Muzza", 450,
-                            ["Panceta", "Cheddar"], combinada=True)
-assert (nom, pre) == ("Pizzeta c/Muzza (mitad Panceta / mitad Cheddar)", 630)
+                            ["Panceta", "Jamón"], combinada=True)
+assert (nom, pre) == ("Pizzeta c/Muzza (mitad Panceta / mitad Jamón)", 630)
 print("OK gustos: incluidos, extras cobrados, combinada y validación")
 
 # en una venta de mostrador, la pizzeta abre el diálogo de gustos
-# (simulado: el operador marca Panceta y Cheddar)
+# (simulado: el operador marca Panceta y Jamón)
 elegir_original = r.elegir_gustos
-r.elegir_gustos = lambda parent, nombre: (["Panceta", "Cheddar"], False)
+r.elegir_gustos = lambda parent, nombre: (["Panceta", "Jamón"], False)
 vg = r.VentaDirectaWindow(app, "mostrador")
 for iid in vg.tree_prod.get_children():
     if "Pizzeta c/Muzza" in vg.tree_prod.item(iid, "text"):
@@ -463,18 +463,18 @@ for iid in vg.tree_prod.get_children():
         break
 vg.var_cant.set(1)
 vg._agregar()
-assert vg.items[0][1] == "Pizzeta c/Muzza (Panceta, Cheddar)", vg.items
+assert vg.items[0][1] == "Pizzeta c/Muzza (Panceta, Jamón)", vg.items
 assert vg.items[0][2] == 630, vg.items   # 450 + 2 gustos de 90
 # combinada mitad y mitad desde la venta: nombre con "mitad X / mitad Y"
 # (_agregar recarga el árbol y pierde la selección: hay que volver a elegir)
-r.elegir_gustos = lambda parent, nombre: (["Panceta", "Cheddar"], True)
+r.elegir_gustos = lambda parent, nombre: (["Panceta", "Jamón"], True)
 for iid in vg.tree_prod.get_children():
     if "Pizzeta c/Muzza" in vg.tree_prod.item(iid, "text"):
         vg.tree_prod.selection_set(iid)
         break
 vg.var_cant.set(1)
 vg._agregar()
-assert vg.items[-1][1] == "Pizzeta c/Muzza (mitad Panceta / mitad Cheddar)", \
+assert vg.items[-1][1] == "Pizzeta c/Muzza (mitad Panceta / mitad Jamón)", \
     vg.items
 assert vg.items[-1][2] == 630, vg.items   # mismo precio que la común
 # cancelar el diálogo no agrega nada

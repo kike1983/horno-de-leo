@@ -97,7 +97,7 @@ def _estado():
     return {
         "nombre": _d["cfg_get"]("nombre", "El Horno de Leo"),
         "categorias": _d["categorias"],
-        "gustos_pizza": _d["gustos_pizza"],
+        "gustos_pizza": _d["gustos_pizza"](),
         "gusto_extra": _d["precio_gusto_extra"](),
         "mesas": [{"numero": n, "mozo": mz or "", "comensales": c or 0,
                    "abierta": bool(a), "total": totales.get(n, 0) or 0,
@@ -154,7 +154,7 @@ def _recibir_pedido(datos):
             combinada = bool(it.get("combinada"))
             assert 1 <= cant <= 99 and 0 <= comensal <= 30
             assert isinstance(gustos, list) and len(gustos) <= 10
-            assert all(g in _d["gustos_pizza"] for g in gustos)
+            assert all(g in _d["gustos_pizza"]() for g in gustos)
             assert not combinada or len(gustos) == 2
             pedido.append((pid, cant, comensal, gustos, combinada))
     except (KeyError, ValueError, TypeError, AssertionError):

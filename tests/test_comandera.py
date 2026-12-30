@@ -202,8 +202,9 @@ print("OK promociones en la comandera: precio promo vigente y tachado")
 estado = GET("/api/estado")
 assert estado["categorias"] == ["Entrada", "Armenios", "Minutas",
                                 "Pizzería", "Bebida", "Postre"]
-assert estado["gustos_pizza"] == ["Aceitunas", "Tomate", "Panceta",
-                                  "Roquefort", "Albahaca", "Cheddar", "Rúcula"]
+assert estado["gustos_pizza"] == ["Rúcula", "Albahaca", "Tomate", "Cebolla",
+                                  "Peperoni", "Jamón", "Panceta", "Roquefort",
+                                  "Aceitunas"]
 assert estado["gusto_extra"] == 90
 por_nombre = {p["nombre"]: p for p in estado["productos"]}
 assert "Pizzeta 1 Gusto" not in por_nombre        # salió de la carta
